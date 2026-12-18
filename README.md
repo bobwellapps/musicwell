@@ -2,12 +2,6 @@
 
 A simple or fully customisable music player for Linux, for those who either want a straightforward player or those who like to fully arrange and customise, with full control over layouts and music management.
 
-*Musicwell used to be called Listenwell (and before that, Tunewell).* The first time Musicwell starts it
-brings everything over from Listenwell (or Tunewell): settings, your library with its ratings, play counts,
-history and playlists, radio favourites, your layouts and the downloaded covers, photos, lyrics and waveforms.
-Saved `.listenwell-eq` / `.tunewell-eq` presets and `.listenwell-layout` / `.tunewell-layout` files still
-import.
-
 Press **F1** (or *About Musicwell* in Settings or the tray menu) for credits and licences, and system details to copy into a bug report — including any
 recent problems (also kept in `~/.cache/musicwell/errors.log`, on Windows
 `%LOCALAPPDATA%\Musicwell\Cache\errors.log`) and, for the selected song, its year,
