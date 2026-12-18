@@ -206,6 +206,8 @@ class Stations:
         TITLE_ORDER.clear()
         TITLE_ORDER.update({k: v for k, v in (d.items() if isinstance(d, dict) else [])
                             if v in ("artist-title", "title-artist")})
+        default = self.s.value("radio_title_order_default", "auto")
+        DEFAULT_ORDER[0] = default if default in TITLE_ORDERS else "auto"
 
     def set_title_order(self, st: dict, order: str):
         uuid = st.get("uuid", "")
@@ -321,14 +323,35 @@ def split_title(text: str) -> tuple[str, str]:
     return "", text
 
 
+# Settings → Radio → Refresh
+SONG_CHECKS = [(5, "5 seconds"), (10, "10 seconds"), (15, "15 seconds"), (30, "30 seconds"), (60, "1 minute")]
+WHATSON_CHECKS = [(30, "30 seconds"), (60, "1 minute"), (120, "2 minutes"), (300, "5 minutes"),
+                  (600, "10 minutes"), (0, "Only when the page opens")]
+
+
 # some stations send "Title - Artist"
 TITLE_ORDERS = {"auto": "Automatic", "artist-title": "Artist – Title", "title-artist": "Title – Artist"}
 TITLE_ORDER: dict[str, str] = {}  # station uuid -> "artist-title" | "title-artist"
+DEFAULT_ORDER = ["auto"]  # for stations without their own (Settings → Radio)
 KNOWN_ARTISTS: set[str] = set()  # library artists, lower case, for the automatic guess
 
 
 def title_order(st: dict | None) -> str:
+    return TITLE_ORDER.get((st or {}).get("uuid", ""), DEFAULT_ORDER[0])
+
+
+def own_title_order(st: dict | None) -> str:
+    """The station's own choice, or "auto" when it follows the default."""
     return TITLE_ORDER.get((st or {}).get("uuid", ""), "auto")
+
+
+def swapped_order(st: dict | None, text: str) -> str:
+    """The order that turns this station's artist and title the other way round from how they show now."""
+    a, _t = split_title(_without_station(st, text)[0])
+    shown, _ = song_parts(st, text)
+    if a and shown:
+        return "artist-title" if shown != a else "title-artist"
+    return "artist-title" if title_order(st) == "title-artist" else "title-artist"
 
 
 def _without_station(st: dict | None, text: str) -> tuple[str, bool]:
@@ -765,7 +788,7 @@ class StreamRelay(QObject):
                     return
                 give(audio)
 
-    ASK_EVERY = 15.0  # seconds between server status checks
+    ASK_EVERY = 15.0  # seconds between server status checks (Settings → Radio)
 
     def watch_hls(self, url: str) -> int:
         """HLS stations play directly; read their titles from the playlist instead."""

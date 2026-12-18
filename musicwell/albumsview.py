@@ -960,7 +960,7 @@ class AlbumsPage(QWidget):
         vp = self.grid.viewport().rect().adjusted(0, -c, 0, c * 2)
         h = self.grid.viewport().height()
         keep = self.grid.viewport().rect().adjusted(0, -3 * h, 0, 3 * h)  # keep covers within three rows of the screen
-        from musicwell.artwork import placeholder
+        from musicwell.artwork import cover_placeholder
         import time as _time
         t_end = _time.monotonic() + 0.06  # work in slices so the UI stays responsive
         more = False
@@ -984,7 +984,7 @@ class AlbumsPage(QWidget):
                 it.setData(LOADED, True)
             elif it.icon().isNull():
                 k = it.data(KEY)
-                ph = placeholder(int(c * dpr), (k.split("\x1f", 1)[-1] if k else "") or "?", QColor(self.theme.accent))
+                ph = cover_placeholder(int(c * dpr), (k.split("\x1f", 1)[-1] if k else "") or "?", QColor(self.theme.accent))
                 it.setIcon(QIcon(_rounded(ph, c, dpr, 8)))
         if more:
             self._pic_timer.start()  # continue with the rest

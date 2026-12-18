@@ -6,7 +6,7 @@ import os
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
-                               QVBoxLayout)
+                               QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from musicwell import layouts as L
 
@@ -64,6 +64,23 @@ def fill_menu(menu: QMenu, w):
     if current in user:
         lm.addAction(f"Update “{current}” with the current layout", lambda: w.update_layout(current))
     lm.addAction("Manage layouts…", w.manage_layouts)
+    sm = menu.addMenu("Window size")
+    sm.setToolTipsVisible(True)
+    own = w.own_window_sizes()
+    a = sm.addAction("Remember a size for each layout and tab", lambda: w.set_own_window_sizes(True))
+    a.setCheckable(True)
+    a.setChecked(own)
+    a.setToolTip("Make the window bigger or smaller on any layout or tab, and it goes back to that size "
+                 "each time you return to it")
+    a = sm.addAction("Keep one size for everything", lambda: w.set_own_window_sizes(False))
+    a.setCheckable(True)
+    a.setChecked(not own)
+    a.setToolTip("The window stays the size you make it, whichever layout or tab you switch to")
+    sm.addSeparator()
+    a = sm.addAction("Use this size for chosen layouts and tabs…", lambda: copy_size_dialog(w))
+    a.setEnabled(own)
+    a.setToolTip("Pick the layouts and tabs that should open at the size the window is now" if own else
+                 "Choose “Remember a size for each layout and tab” first")
     menu.addSeparator()
     menu.addAction("Undo moving or changing an item\t" + w.shortcut_text("undo"), w.undo_layout).setEnabled(
         bool(w._undo) or w._undo_timer.isActive())
@@ -265,3 +282,66 @@ class ManageLayoutsDialog(QDialog):
         user[name] = d
         L.save_user(self.w.settings, user)
         self._fill(name)
+
+
+def copy_size_dialog(w):
+    """Pick the layouts and tabs that should open at the window's current size."""
+    size = w.size() if not w.isMaximized() else w.normalGeometry().size()
+    current = w.settings.value("layout_current", "")
+    here = w._current_tab_key()
+    d = QDialog(w)
+    d.setWindowTitle("Use this window size")
+    v = QVBoxLayout(d)
+    what = "maximised" if w.isMaximized() else f"{size.width()} × {size.height()}"
+    note = QLabel(f"Tick the layouts and tabs that should open at the size the window is now ({what}).\n"
+                  "Anything you leave unticked keeps its own size.")
+    note.setWordWrap(True)
+    v.addWidget(note)
+    tree = QTreeWidget()
+    tree.setHeaderHidden(True)
+    tree.setProperty("ticks", True)
+    tabs = [(str(w._tab_key(p)), w.tab_name(p)) for p in w.tab_order() if p not in w.hidden_tabs()]
+    for name, _desc, _d, _builtin in L.all_presets(w.settings):
+        if name == "Empty":
+            continue
+        top = QTreeWidgetItem(tree, [name + ("  (in use)" if name == current else "")])
+        top.setData(0, Qt.UserRole, (name, None))
+        top.setFlags(top.flags() | Qt.ItemIsUserCheckable | Qt.ItemIsAutoTristate)
+        for key, label in tabs:
+            it = QTreeWidgetItem(top, [label + ("  (this tab)" if name == current and key == here else "")])
+            it.setData(0, Qt.UserRole, (name, key))
+            it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+            it.setCheckState(0, Qt.Unchecked)
+        top.setExpanded(name == current)
+    tree.setMinimumSize(360, 380)
+    v.addWidget(tree)
+
+    def mark_all(state):
+        for i in range(tree.topLevelItemCount()):
+            tree.topLevelItem(i).setCheckState(0, state)
+
+    row = QHBoxLayout()
+    for label, state in (("Select all", Qt.Checked), ("Select none", Qt.Unchecked)):
+        b = QPushButton(label)
+        b.clicked.connect(lambda _=False, st=state: mark_all(st))
+        row.addWidget(b)
+    row.addStretch()
+    v.addLayout(row)
+    bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+    bb.button(QDialogButtonBox.Ok).setText("Use this size")
+    bb.accepted.connect(d.accept)
+    bb.rejected.connect(d.reject)
+    v.addWidget(bb)
+    if d.exec() != QDialog.Accepted:
+        return
+    targets = []
+    for i in range(tree.topLevelItemCount()):
+        top = tree.topLevelItem(i)
+        name = top.data(0, Qt.UserRole)[0]
+        if top.checkState(0) == Qt.Checked:
+            targets.append((name, None))
+        for j in range(top.childCount()):
+            if top.child(j).checkState(0) == Qt.Checked:
+                targets.append(top.child(j).data(0, Qt.UserRole))
+    if targets:
+        w.copy_window_size(targets)

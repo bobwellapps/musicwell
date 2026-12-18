@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QApplication, QAbstractItemView, QFrame, QHBoxLay
                                QSizePolicy, QSplitter, QTableView, QToolButton, QVBoxLayout, QWidget)
 
 from musicwell import theme as th
-from musicwell.artwork import placeholder
+from musicwell.artwork import cover_placeholder, placeholder
 from musicwell import fields as F
 from musicwell.models import RatingDelegate, SongModel
 
@@ -545,7 +545,7 @@ class ArtView(_HoverRefresh, QWidget):
     def set_image(self, img, label: str = ""):
         self.img = img if (img is not None and not img.isNull()) else None
         self.label = label
-        self.disc.set_image(self.img if self.img is not None else placeholder(256, label or "♪", self.theme.accent))
+        self.disc.set_image(self.img if self.img is not None else cover_placeholder(256, label or "♪", self.theme.accent))
         self.update()
 
     def set_style(self, style: str):
@@ -577,7 +577,7 @@ class ArtView(_HoverRefresh, QWidget):
         rect = QRectF(x, y, side, side)
         if self.style != "square":
             if self.disc.img is None:
-                self.disc.set_image(placeholder(256, self.label or "♪", self.theme.accent))
+                self.disc.set_image(cover_placeholder(256, self.label or "♪", self.theme.accent))
             self.disc.paint(p, rect, self.spinner.angle, self.devicePixelRatioF())
             return
         for i in range(8, 0, -1):  # cheap shadow
@@ -590,7 +590,7 @@ class ArtView(_HoverRefresh, QWidget):
         if self.img is not None:
             p.drawImage(rect, self.img, _cover_rect(self.img.width(), self.img.height(), side, side))
         else:
-            p.drawImage(rect, placeholder(256, self.label or "♪", self.theme.accent))
+            p.drawImage(rect, cover_placeholder(256, self.label or "♪", self.theme.accent))
 
 
 class _PaneFields:

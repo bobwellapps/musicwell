@@ -14,4 +14,4 @@ __license__ = "GPL-3.0-or-later"
 
 APP_NAME = "Musicwell"
 APP_ID = "musicwell"
-__version__ = "1.0"
+__version__ = "1.1"

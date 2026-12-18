@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QAbstractSlider, QApplication, QHBoxLayout, QLabe
                                QSizePolicy, QToolButton, QToolTip, QVBoxLayout, QWidget)
 
 from musicwell import theme as th
-from musicwell.artwork import placeholder
+from musicwell.artwork import cover_placeholder
 from musicwell.models import fmt_time
 from musicwell.widgets import IconButton, StarRow, _cover_rect, copy_action, scale_text, text_size_menu
 
@@ -1961,6 +1961,9 @@ class PlayBar(QWidget):
         """Unlocked: item options, Add here, the bar's look and Reset. Locked: Unlock."""
         m = QMenu(self)
         under = self._item_at(e.globalPos())
+        if self.song_actions and under:
+            for label, fn in self.song_actions(under.split(":")[-1]):
+                m.addAction(label, fn)
         if self.editing:
             if under:
                 if under.startswith("gap:"):
@@ -2017,6 +2020,7 @@ class PlayBar(QWidget):
         m.exec(e.globalPos())
 
     panels_menu = None  # callable(menu) adding the Panels submenu
+    song_actions = None  # callable(key) -> [(label, fn), ...], for the title and artist
 
     def _text_widget(self, key: str):
         w = self.slots[key].widget if key in self.slots else self.widgets.get(key)
@@ -2180,7 +2184,7 @@ class PlayBar(QWidget):
         side = self.thumb.width()
         dpr = self.devicePixelRatioF()
         size = int(side * dpr)
-        img = art if art is not None else placeholder(128, t["album"] or t["title"], self.theme.accent)
+        img = art if art is not None else cover_placeholder(128, t["album"] or t["title"], self.theme.accent)
         if self.options.get("cover_style", "square") != "square":  # a small spinning record
             self.disc.set_image(img)
             pm = QPixmap(size, size)

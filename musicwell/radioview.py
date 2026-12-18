@@ -266,6 +266,7 @@ class RadioPage(QWidget):
     stopRequested = Signal()
     findStation = Signal(dict)
     likeRequested = Signal()  # like the playing song
+    swapRequested = Signal()  # the playing station's artist and title are the wrong way round
     playLibraryTrack = Signal(int)  # play a liked song you have
     findInLibrary = Signal(str, str)  # artist, title
     playCopy = Signal(int, str)  # track id, "start" / "same" / "queue"
@@ -279,7 +280,7 @@ class RadioPage(QWidget):
     _peeked = Signal(str, object, int, str)  # station id, title (None if it never sends one), bytes, problem
     songsChanged = Signal()  # a station reported its song: lists elsewhere redraw
 
-    NOW_EVERY_MS = 60_000  # What's on now refresh interval while visible
+    NOW_EVERY_MS = 60_000  # What's on now refresh interval while visible (0: only when the page opens)
 
     def __init__(self, stations: R.Stations, theme, parent=None):
         super().__init__(parent)
@@ -302,8 +303,8 @@ class RadioPage(QWidget):
         self.peek_bytes = 0
         self.peek_pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="musicwell-whatson")
         self.now_timer = QTimer(self)
-        self.now_timer.setInterval(self.NOW_EVERY_MS)
         self.now_timer.timeout.connect(self.refresh_now)
+        self.apply_refresh()
 
         v = QVBoxLayout(self)
         v.setContentsMargins(16, 8, 16, 8)
@@ -395,6 +396,11 @@ class RadioPage(QWidget):
         self.like_btn.clicked.connect(self.likeRequested)
         self.like_btn.hide()
         seg.addWidget(self.like_btn)
+        self.swap_btn = QPushButton("⇄")
+        self.swap_btn.setToolTip("Artist and song title the wrong way round? Swap them for this station")
+        self.swap_btn.clicked.connect(self.swapRequested)
+        self.swap_btn.hide()
+        seg.addWidget(self.swap_btn)
         # the song on air is in your library
         self.copy_btn = QPushButton("▶  Play your copy")
         self.copy_btn.setObjectName("Primary")
@@ -471,6 +477,22 @@ class RadioPage(QWidget):
         super().hideEvent(e)
         self.now_timer.stop()
 
+    def apply_refresh(self):
+        """Refresh times from Settings → Radio."""
+        s = self.stations.s
+        self.NOW_EVERY_MS = int(float(s.value("radio_whatson_check", 60))) * 1000
+        R.StreamRelay.ASK_EVERY = max(5.0, float(s.value("radio_song_check", 15)))
+        if self.NOW_EVERY_MS:
+            self.now_timer.setInterval(self.NOW_EVERY_MS)
+            if self.now_timer.isActive() or (self.isVisible() and self.view in LIVE_VIEWS):
+                self.now_timer.start()
+        else:
+            self.now_timer.stop()
+
+    def _start_now_timer(self):
+        if self.NOW_EVERY_MS:
+            self.now_timer.start()
+
     def showEvent(self, e):
         super().showEvent(e)
         if getattr(self, "_popular_pending", False) and self.view == "popular":
@@ -478,7 +500,7 @@ class RadioPage(QWidget):
             self.show_view("popular")
         if self.view in LIVE_VIEWS:
             self.refresh_now()  # right away when the tab opens
-            self.now_timer.start()
+            self._start_now_timer()
         if not self._loaded_lists:
             self._loaded_lists = True
             self._load_lists()
@@ -505,10 +527,10 @@ class RadioPage(QWidget):
             w.setVisible(key in ("favourites", "now"))
         self.clear_btn.setVisible(key in ("recent", "search", "now"))
         self.clear_btn.setText({"recent": "Clear recently played", "search": "Clear search"}.get(key, "Look again"))
-        self.clear_btn.setToolTip("Check what every favourite station is playing now (it also looks every "
-                                  "minute while this list is showing)" if key == "now" else "Empty this list")
+        self.clear_btn.setToolTip("Check what every favourite station is playing now" if key == "now"
+                                  else "Empty this list")
         if key in LIVE_VIEWS and self.isVisible():
-            self.now_timer.start()
+            self._start_now_timer()
         elif key not in LIVE_VIEWS:
             self.now_timer.stop()
         self.list.setVisible(key != "liked")
@@ -769,7 +791,7 @@ class RadioPage(QWidget):
             if not k or k in self._peeking or st.get("uuid") == self.playing_uuid:
                 continue
             state = self.now_titles.get(k)
-            if not force and state and now - state[2] < self.NOW_EVERY_MS / 1000 - 5:
+            if not force and state and now - state[2] < (self.NOW_EVERY_MS / 1000 or 60) - 5:
                 continue
             if state is None:
                 self.now_titles[k] = ("checking", "", now)
@@ -1039,6 +1061,7 @@ class RadioPage(QWidget):
         self.now_text = now_text
         self.stop_btn.setVisible(st is not None)
         self.like_btn.setVisible(st is not None)
+        self.swap_btn.setVisible(st is not None)
         if st is None:
             self.set_copy(None)
         self.update_like_button()
@@ -1109,8 +1132,10 @@ class RadioPage(QWidget):
                 gm.addAction("Back to its own genre", lambda: self.set_station_genre(st, None))
         tm = om.addMenu("Song titles")
         tm.setToolTipsVisible(True)
-        cur = R.title_order(st)
+        cur = R.own_title_order(st)
         for k, text in R.TITLE_ORDERS.items():
+            if k == "auto":
+                text = f"As in Settings ({R.TITLE_ORDERS[R.DEFAULT_ORDER[0]]})"
             a = tm.addAction(text, lambda k=k: self.set_title_order(st, k))
             a.setCheckable(True)
             a.setChecked(cur == k)
@@ -1173,7 +1198,9 @@ class RadioPage(QWidget):
             self.like_btn.setText("♥  Like this song")
             self.like_btn.setEnabled(False)
             self.like_btn.setToolTip("Waiting for the station to say which song is playing")
+            self.swap_btn.setEnabled(False)
             return
+        self.swap_btn.setEnabled(True)
         liked = self.stations.is_liked(artist, title)
         self.like_btn.setEnabled(True)
         self.like_btn.setText("♥  Liked" if liked else "♥  Like this song")

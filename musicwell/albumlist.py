@@ -368,7 +368,7 @@ class AlbumList(QWidget):
         dpr = self.devicePixelRatioF() or 1.0
         c = self.pic
         vp = self.list.viewport().rect().adjusted(0, -c * 2, 0, c * 3)
-        from musicwell.artwork import placeholder
+        from musicwell.artwork import cover_placeholder
         for i in range(self.list.count()):
             it = self.list.item(i)
             if it.data(LOADED) or not self.list.visualItemRect(it).intersects(vp):
@@ -381,7 +381,7 @@ class AlbumList(QWidget):
                 it.setData(LOADED, True)
             elif it.icon().isNull():
                 a = self._by_key.get(it.data(KEY))
-                ph = placeholder(int(c * dpr), (a and a["album"]) or "?", QColor(self.theme.accent))
+                ph = cover_placeholder(int(c * dpr), (a and a["album"]) or "?", QColor(self.theme.accent))
                 it.setIcon(QIcon(_rounded(ph, c, dpr, radius)))
 
     def cover_ready(self, key: str):

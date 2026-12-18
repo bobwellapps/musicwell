@@ -15,9 +15,13 @@ from musicwell import APP_NAME, __version__
 
 # (version, date, headline, details), newest first. Empty until numbered releases start.
 RELEASES: list = [
+    ("1.1", "2026-12-18", "Radio and layout improvements",
+     "Choose how often radio song titles refresh, swap a station's artist and song title with ⇄, search for "
+     "radio stations by typing in Discover, pick what songs with no cover show, and each layout and tab now "
+     "remembers its window and panel sizes (Layouts → Window size: keep one size for everything, or use the current size for chosen layouts and tabs)."),
     ("1.0", "2026-11-25", "First release",
-     "A music player for Linux that can be as simple or as arranged as you like: every item can go in any panel, "
-     "the play bar or the top bar."),
+     "A music player for Linux that can be as simple or as arranged as you like: items can go in the side "
+     "panels, the panel across the top, the play bar or the top bar."),
 ]
 
 CREDITS = [

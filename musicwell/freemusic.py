@@ -838,17 +838,29 @@ class OnlineSourcesPage(QWidget):
         self.free = FreeMusicPanel(library, theme, self,
                                    placeholder="Search online sources — an artist, a genre, a title, a band's concerts…")
         self.free.my = my_sources
+        self._music_placeholder = self.free.ia_query.placeholderText()
         # free music, or stations playing that kind of music
         search_view = QWidget()
         sv = QVBoxLayout(search_view)
         sv.setContentsMargins(0, 0, 0, 0)
         sv.setSpacing(6)
+        # the search box stays above both parts, so stations can be searched for by typing too
+        row = self.free.layout().takeAt(0).layout()
+        search_row = QHBoxLayout()
+        search_row.setContentsMargins(0, 0, 0, 0)
+        while row.count():
+            w = row.takeAt(0).widget()
+            if w is not None:
+                search_row.addWidget(w, 1 if w is self.free.ia_query else 0)
+        row.deleteLater()
+        sv.addLayout(search_row)
         srow = QHBoxLayout()
         self.part_group = QButtonGroup(self)
         self.music_seg = QPushButton("Free music")
         self.stations_seg = QPushButton("Radio stations")
-        self.stations_seg.setToolTip("Radio stations playing this kind of music (from the artist's genres, or the "
-                                     "words you searched for) — with what each is playing now")
+        self.stations_seg.setToolTip("Radio stations named like your search or playing that kind of music (from "
+                                     "the artist's genres, or the words you searched for) — with what each is "
+                                     "playing now")
         for i, b in enumerate((self.music_seg, self.stations_seg)):
             b.setCheckable(True)
             b.setObjectName("Segment")
@@ -859,6 +871,7 @@ class OnlineSourcesPage(QWidget):
         self.station_basis = QLabel("")
         self.station_basis.setObjectName("EmptyText")
         srow.addWidget(self.station_basis, 1)
+        srow.addStretch()  # keeps the buttons on the left while the note is hidden
         sv.addLayout(srow)
         self.part_stack = QStackedWidget()
         self.part_stack.addWidget(self.free)
@@ -977,8 +990,15 @@ class OnlineSourcesPage(QWidget):
         self.part_group.button(i).setChecked(True)
         self.part_stack.setCurrentIndex(i)
         self.station_basis.setVisible(i == 1)
+        self.free.field.setVisible(i == 0)
+        self.free.filter_btn.setVisible(i == 0)
+        self.free.ia_query.setPlaceholderText(
+            "Search radio stations — a station's name, a genre, an artist…" if i == 1 else self._music_placeholder)
         if i == 1:
             QTimer.singleShot(0, self._want_station_info)
+            if not self.station_list.count():
+                self.station_basis.setText("Type a station's name, a genre or an artist and press Enter")
+            self.free.ia_query.setFocus()
 
     def _find_stations(self, text: str):
         self._station_n += 1
@@ -1008,7 +1028,7 @@ class OnlineSourcesPage(QWidget):
             it.setToolTip(f"{st.get('name', '')}\n{st.get('url', '')}")
             self.station_list.addItem(it)
         self.stations_seg.setText(f"Radio stations ({len(stations)})")
-        self.station_basis.setText(("Stations playing " + ", ".join(basis) if basis and stations else problem or
+        self.station_basis.setText((("Stations " + " or ".join(basis)) if basis and stations else problem or
                                     "No stations found for this search.") +
                                    ("  ·  double-click to tune in, ☆ to keep one" if stations else ""))
         QTimer.singleShot(0, self._want_station_info)
@@ -1083,7 +1103,7 @@ class OnlineSourcesPage(QWidget):
         self._station_n += 1  # a station search still running is dropped
         self.station_list.clear()
         self.stations_seg.setText("Radio stations")
-        self.station_basis.setText("Search above to find stations playing that kind of music")
+        self.station_basis.setText("Type a station's name, a genre or an artist and press Enter")
         self.show_start()
 
     def search(self, text: str):

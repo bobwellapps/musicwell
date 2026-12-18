@@ -161,6 +161,8 @@ class MainWindow(QMainWindow):
         s = self.settings
         F.load_custom(s)
         F.load_renames(s)
+        from musicwell import artwork as artwork_mod
+        artwork_mod.set_no_cover(s.value("no_cover", "initials"))
         self._migrate_image_sources(s)
         self.theme = th.Theme(s.value("theme", "dark"), s.value("accent", th.DEFAULT_ACCENT))
         self.theme.bold_headers = s.value("bold_headers", False, bool)
@@ -1022,6 +1024,7 @@ class MainWindow(QMainWindow):
             c.problem.connect(self._show_problem)
             c.cover_provider = self.images.cached_cover_bytes
         self.bar.panels_menu = self.panels_submenu
+        self.bar.song_actions = self._song_actions
         # unlocked: dotted outline and name for every panel
         from musicwell.widgets import EditFrame
 
@@ -1134,6 +1137,7 @@ class MainWindow(QMainWindow):
             p.rated.connect(lambda r: pl.current and lib.set_rating([pl.current["id"]], r))
             p.upNextActivated.connect(self._on_upnext_activated)
             p.image_actions = self._image_actions
+            p.song_actions = self._song_actions
             p.header.credit_for = self.images.artist_credit
             p.refreshImagesRequested.connect(self._reload_images)
         self.images.artistReady.connect(self._on_artist_image)
@@ -1156,6 +1160,7 @@ class MainWindow(QMainWindow):
         rp.findStation.connect(self._find_like_station)
         rp.library = lib
         rp.likeRequested.connect(self.like_current)
+        rp.swapRequested.connect(self.swap_station_titles)
         b.likeRequested.connect(self.like_current)
         b.copyRequested.connect(lambda: self.play_radio_copy())
         b.artist_info.refreshRequested.connect(lambda name: self.artist_info.request(name, force=True))
@@ -2222,8 +2227,8 @@ class MainWindow(QMainWindow):
                 data = radio_mod.fetch_logo(u)
                 self._remote_img_ready.emit(u, data or b"")
             self.radio_page.pool.submit(work)
-        from musicwell.artwork import placeholder
-        return placeholder(512, t["album"] or t["title"], self.theme.accent, 0)
+        from musicwell.artwork import cover_placeholder
+        return cover_placeholder(512, t["album"] or t["title"], self.theme.accent, 0)
 
     def _on_remote_img(self, url: str, data: bytes):
         from PySide6.QtGui import QImage
@@ -2443,13 +2448,26 @@ class MainWindow(QMainWindow):
         limit = int(getattr(self.finder, "station_limit", 40) or 40)
 
         def job():
+            named = []
+            if words:
+                try:
+                    named = directory.search(name=words, limit=limit)
+                except Exception:
+                    pass
             res = SIM.Result()
             SIM.add_stations(res, directory, None, words, tracks, online, limit)
             if not res.stations and words:
                 res.stations = SIM.similar_stations(directory, [(words, 1.0)], "", limit)
                 if res.stations:
                     res.station_basis, res.station_problem = [words.lower()], ""
-            return res.stations, res.station_basis, res.station_problem
+            seen = {st["uuid"] for st in named}
+            stations = (named + [st for st in res.stations if st["uuid"] not in seen])[:max(limit, len(named))]
+            basis = []
+            if named:
+                basis.append(f"named “{words}”")
+            if res.stations and res.station_basis:
+                basis.append("playing " + ", ".join(res.station_basis))
+            return stations, basis, "" if stations else res.station_problem
         return job
 
     def _search_free_music(self, text: str):
@@ -2717,12 +2735,7 @@ class MainWindow(QMainWindow):
                 acts.insert(0, ("♥ Liked — take it out" if liked else "♥ Like this song\tCtrl+Shift+L",
                                 self.like_current))
             if t.get("now_playing") and t.get("artist"):
-                from musicwell import radio as radio_mod
-                swapped = radio_mod.title_order(st) == "title-artist"
-                acts.append(("Artist and title the usual way round (Artist – Title)" if swapped else
-                             "This station sends Title – Artist (swap them)",
-                             lambda: (self.stations.set_title_order(st, "artist-title" if swapped else "title-artist"),
-                                      self._resplit_current(st))))
+                acts.append(("⇄  Swap artist and song title (this station)", self.swap_station_titles))
             dim = getattr(self, "ad_dimmer", None)
             if dim is not None and self.settings.value("radio_dim_ads", False, bool):
                 if dim.dimmed:
@@ -3433,6 +3446,46 @@ class MainWindow(QMainWindow):
         self.now.set_lyrics(None)
         self._update_lyrics_timing()
         self.lyrics.request(t)
+
+    def _apply_no_cover(self):
+        from musicwell import artwork as artwork_mod
+        before = dict(artwork_mod._no_cover)
+        artwork_mod.set_no_cover(self.settings.value("no_cover", "initials"))
+        if before["style"] == artwork_mod._no_cover["style"] == "initials":
+            return
+        for p in self.panels:
+            p.albums.reload_pictures()
+        for page in [self.albums_page, self.artist_page] + [w for w in self.custom_pages
+                                                            if w.spec.get("kind") == "albums"]:
+            page._reload_covers()
+        self._refresh_images()
+
+    def _apply_title_order(self):
+        from musicwell import radio as radio_mod
+        self.stations.load_title_orders()
+        cur = self.player.current
+        if cur and cur.get("stream"):
+            t = radio_mod.stream_track(cur["station"], cur.get("now_playing") or "")
+            if (t["artist"], t["title"]) != (cur.get("artist"), cur.get("title")):
+                self._resplit_current(cur["station"])
+        self.radio_page.update_like_button()
+        self.radio_page.list.viewport().update()
+
+    def swap_station_titles(self):
+        """The playing station sends "Title - Artist" (or the guess was wrong): turn them round."""
+        cur = self.player.current
+        if not (cur and cur.get("stream")):
+            return
+        from musicwell import radio as radio_mod
+        st = cur["station"]
+        self.radio_page.set_title_order(st, radio_mod.swapped_order(st, cur.get("now_playing") or ""))
+
+    def _song_actions(self, key: str) -> list:
+        """Right-click items for the song title and artist while a station plays."""
+        cur = self.player.current
+        if key in ("title", "artist", "info") and cur and cur.get("stream") and cur.get("now_playing"):
+            return [("⇄  Swap artist and song title (this station)", self.swap_station_titles)]
+        return []
 
     def _resplit_current(self, st: dict):
         """A station's artist/title order changed: re-read the playing song."""
@@ -5227,6 +5280,14 @@ class MainWindow(QMainWindow):
         """A tab opened: show its own panels, or the Library tab's."""
         if not hasattr(self, "now3") or not self.isVisible():
             return
+        left = getattr(self, "_sizes_tab", None)
+        if left is not None and left != self._current_tab_key() and not getattr(self, "_applying", False):
+            self._keep_tab_sizes(left)  # the tab you're leaving, before its panels change
+        self._show_tab_panels()
+        if not getattr(self, "_applying", False):
+            self._restore_tab_sizes()
+
+    def _show_tab_panels(self):
         key = self._current_tab_key()
         want = self._tab_panels().get(key) if key != "0" else None
         want = dict(self._library_panels(), **want) if isinstance(want, dict) else self._library_panels()
@@ -5956,6 +6017,9 @@ class MainWindow(QMainWindow):
                  ("radio adverts", lambda: self.ad_dimmer.settings_changed()),
                  ("song alerts", lambda: self.song_alerts.apply_settings()),
                  ("radio list", lambda: self.radio_page.list.viewport().update()),
+                 ("radio refresh", self.radio_page.apply_refresh),
+                 ("no cover", self._apply_no_cover),
+                 ("radio song titles", self._apply_title_order),
                  ("search", self.apply_search_settings)]
         failed = []
         for name, step in steps:
@@ -6019,6 +6083,7 @@ class MainWindow(QMainWindow):
         self.settings.setValue("layout_current", name)
         if keep_changes:
             self._restore_layout_heights(name)
+        self._sizes_tab = self._current_tab_key()
         self._snap_layout_soon()
         QTimer.singleShot(400, lambda: self._record_layout(fresh=True))  # undo starts again from here
         QTimer.singleShot(150, self._jump_to_playing)  # Artists / Albums: go to what's playing
@@ -6179,9 +6244,122 @@ class MainWindow(QMainWindow):
         except (TypeError, ValueError):
             d = {}
         d = d if isinstance(d, dict) else {}
+        window = self._window_size() if self.own_window_sizes() else (d.get(name) or {}).get("window")
         d[name] = {"lib": self.lib_split.sizes(), "albums": self.albums_page.split.sizes(),
-                   "artist": self.artist_page.split.sizes()}
+                   "artist": self.artist_page.split.sizes(), "window": window}
         self.settings.setValue("layout_heights", json.dumps(d))
+        self._keep_tab_sizes()
+
+    # the window and panel sizes you set are kept for each layout, and for each tab within it
+    def _window_size(self) -> dict:
+        if self.isFullScreen():
+            return {}
+        size = self.normalGeometry().size() if self.isMaximized() else self.size()
+        return {"max": self.isMaximized(), "size": [size.width(), size.height()]}
+
+    def own_window_sizes(self) -> bool:
+        return self.settings.value("window_size_each", True, bool)
+
+    def set_own_window_sizes(self, on: bool):
+        self.settings.setValue("window_size_each", on)
+        self._flash("Window size: remembered for each layout and tab" if on else
+                    "Window size: one size for everything", 3000)
+
+    def copy_window_size(self, targets: list):
+        """targets: (layout, tab key) pairs; a tab key of None means the layout itself."""
+        window = self._window_size()
+        try:
+            heights = json.loads(self.settings.value("layout_heights", "{}") or "{}")
+        except (TypeError, ValueError):
+            heights = {}
+        heights = heights if isinstance(heights, dict) else {}
+        by_tab = self._sizes_by_tab()
+        for name, key in targets:
+            if key is None:
+                heights.setdefault(name, {})["window"] = window
+            else:
+                by_tab.setdefault(name, {}).setdefault(key, {})["window"] = window
+        self.settings.setValue("layout_heights", json.dumps(heights))
+        self.settings.setValue("sizes_by_tab", json.dumps(by_tab))
+        n = len({k for k in targets if k[1] is not None})
+        self._flash(f"{n} tab{'s' if n != 1 else ''} will now open at this window size", 3000)
+
+    def _set_window_size(self, d):
+        if not isinstance(d, dict) or self.isFullScreen() or not self.own_window_sizes():
+            return
+        size = d.get("size")
+        if d.get("max"):
+            if not self.isMaximized():
+                self.showMaximized()
+            return
+        if self.isMaximized():
+            self.showNormal()
+        if isinstance(size, list) and len(size) == 2 and min(size) > 100:
+            self.resize(int(size[0]), int(size[1]))
+        self._settle_body()
+
+    def _panel_sizes(self) -> dict:
+        d = {}
+        sizes = self.body.sizes()
+        for name in ("now", "now2", "now4"):
+            p = getattr(self, name)
+            i = self.body.indexOf(p)
+            if i >= 0 and not p.isHidden() and sizes[i] > 0:
+                d[name] = sizes[i]
+        i = self.middle.indexOf(self.now3)
+        if i >= 0 and not self.now3.isHidden() and self.middle.sizes()[i] > 0:
+            d["now3"] = self.middle.sizes()[i]
+        return d
+
+    def _set_panel_sizes(self, d: dict):
+        sizes = self.body.sizes()
+        total = sum(sizes)
+        im = self.body.indexOf(self.middle)
+        if total <= 0 or im < 0:
+            return
+        for name in ("now", "now2", "now4"):
+            p = getattr(self, name)
+            i = self.body.indexOf(p)
+            if i >= 0 and not p.isHidden() and d.get(name):
+                sizes[i] = int(d[name])
+        sizes[im] = 0
+        sizes[im] = max(200, total - sum(sizes))
+        self.body.setSizes(sizes)
+        i3, ip = self.middle.indexOf(self.now3), self.middle.indexOf(self.pages)
+        if d.get("now3") and i3 >= 0 and ip >= 0 and not self.now3.isHidden():
+            ms = self.middle.sizes()
+            tot = sum(ms)
+            ms[i3] = int(d["now3"])
+            ms[ip] = max(150, tot - ms[i3] - sum(x for j, x in enumerate(ms) if j not in (i3, ip)))
+            self.middle.setSizes(ms)
+
+    def _sizes_by_tab(self) -> dict:
+        try:
+            d = json.loads(self.settings.value("sizes_by_tab", "{}") or "{}")
+            return d if isinstance(d, dict) else {}
+        except (TypeError, ValueError):
+            return {}
+
+    def _keep_tab_sizes(self, key: str | None = None):
+        name = self.settings.value("layout_current", "")
+        key = key if key is not None else self._current_tab_key()
+        sizes = self._panel_sizes()
+        if not name or not sizes or not self.isVisible():
+            return
+        d = self._sizes_by_tab()
+        tabs = d.setdefault(name, {})
+        window = self._window_size() if self.own_window_sizes() else (tabs.get(key) or {}).get("window")
+        tabs[key] = dict(sizes, window=window)
+        self.settings.setValue("sizes_by_tab", json.dumps(d))
+
+    def _restore_tab_sizes(self):
+        name = self.settings.value("layout_current", "")
+        key = self._current_tab_key()
+        self._sizes_tab = key
+        want = self._sizes_by_tab().get(name, {}).get(key)
+        if isinstance(want, dict):
+            self._set_window_size(want.get("window"))
+            self._set_panel_sizes(want)
 
     def _forget_layout_heights(self, name: str):
         try:
@@ -6190,6 +6368,9 @@ class MainWindow(QMainWindow):
             d = {}
         if isinstance(d, dict) and d.pop(name, None) is not None:
             self.settings.setValue("layout_heights", json.dumps(d))
+        sizes = self._sizes_by_tab()
+        if sizes.pop(name, None) is not None:
+            self.settings.setValue("sizes_by_tab", json.dumps(sizes))
 
     def _restore_layout_heights(self, name: str):
         try:
@@ -6198,6 +6379,8 @@ class MainWindow(QMainWindow):
             d = None
         if not isinstance(d, dict):
             return
+        self._set_window_size(d.get("window"))
+        self._restore_tab_sizes()
         for key, sp in (("lib", self.lib_split), ("albums", self.albums_page.split),
                         ("artist", self.artist_page.split)):
             sizes = d.get(key)
@@ -7216,6 +7399,10 @@ class MainWindow(QMainWindow):
                 self._snap_layout()  # quit right after switching
             else:
                 self._remember_layout_changes()
+        except Exception:
+            pass
+        try:
+            self._keep_layout_heights()
         except Exception:
             pass
         s.setValue("geometry", self.saveGeometry())

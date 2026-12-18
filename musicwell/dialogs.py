@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComb
                                QFrame, QStackedWidget)
 
 from musicwell import fields as F
+from musicwell import radio as R
 from musicwell import tags as tagio
 from musicwell.widgets import (DEFAULT_PANES, MAX_PANES, PANE_FIELDS, PANE_PRESETS)
 
@@ -571,6 +572,21 @@ class SettingsDialog(QDialog):
         self.save_covers.setToolTip("As cover.jpg, so other apps can use them too")
         self.save_covers.setChecked(s.value("save_covers", False, bool))
         nf.addRow("", self.save_covers)
+        from musicwell import artwork as AW
+        self.no_cover = QComboBox()
+        self._no_cover_styles = list(AW.NO_COVER_STYLES)
+        self.no_cover.addItems(list(AW.NO_COVER_STYLES.values()))
+        cur_nc = s.value("no_cover", "initials")
+        self.no_cover.setCurrentIndex(self._no_cover_styles.index(cur_nc) if cur_nc in self._no_cover_styles else 0)
+        self.no_cover.setToolTip("What songs and albums without a cover show, in the panels, the play bar "
+                                 "and the album lists")
+        self.no_cover_pick = QPushButton("Choose picture…")
+        self.no_cover_pick.clicked.connect(self._pick_no_cover)
+        self.no_cover_preview = QLabel()
+        self.no_cover_preview.setFixedSize(40, 40)
+        nf.addRow("Songs with no cover", _row(self.no_cover, self.no_cover_pick, self.no_cover_preview))
+        self.no_cover.currentIndexChanged.connect(lambda _i: self._no_cover_changed(ask=True))
+        self._no_cover_changed()
         from musicwell import webimage as WI
         self.web_engine = QComboBox()
         for k, (label, _url) in WI.ENGINES.items():
@@ -761,6 +777,38 @@ class SettingsDialog(QDialog):
         self.station_count.setMaximumWidth(110)
         self.station_count.setToolTip("How many stations “Stations like this one” shows, best matches first")
         rf.addRow("Similar stations to show", self.station_count)
+
+        section("Song titles")
+        self.title_order = QComboBox()
+        self._title_orders = list(R.TITLE_ORDERS)
+        self.title_order.addItems(["Work it out (Artist – Title unless it looks the other way)",
+                                   "Artist – Title", "Title – Artist"])
+        cur_o = s.value("radio_title_order_default", "auto")
+        self.title_order.setCurrentIndex(self._title_orders.index(cur_o) if cur_o in self._title_orders else 0)
+        self.title_order.setToolTip("Which way round stations send the artist and the song title. A station can "
+                                    "have its own: ⇄ on the Radio page, or right-click the song title")
+        rf.addRow("Stations send", self.title_order)
+
+        section("Refresh")
+        self.song_check = QComboBox()
+        self._song_checks = [v for v, _ in R.SONG_CHECKS]
+        self.song_check.addItems([t for _, t in R.SONG_CHECKS])
+        cur_c = float(s.value("radio_song_check", 15))
+        self.song_check.setCurrentIndex(min(range(len(self._song_checks)),
+                                            key=lambda i: abs(self._song_checks[i] - cur_c)))
+        self.song_check.setToolTip("For stations that don't send the song with the sound: how often to ask the "
+                                   "station's server what's playing. Stations that do send it change straight away.")
+        self.song_check.setMaximumWidth(160)
+        rf.addRow("Playing station's song", self.song_check)
+        self.whatson_check = QComboBox()
+        self._whatson_checks = [v for v, _ in R.WHATSON_CHECKS]
+        self.whatson_check.addItems([t for _, t in R.WHATSON_CHECKS])
+        cur_w = int(float(s.value("radio_whatson_check", 60)))
+        self.whatson_check.setCurrentIndex(self._whatson_checks.index(cur_w) if cur_w in self._whatson_checks else 1)
+        self.whatson_check.setToolTip("How often the songs shown next to the other stations in the list are "
+                                      "updated while the Radio page is open. More often uses a little more data.")
+        self.whatson_check.setMaximumWidth(220)
+        rf.addRow("Other stations' songs", self.whatson_check)
 
         section("Songs in your library")
         self.copy_from = QComboBox()
@@ -1155,7 +1203,6 @@ class SettingsDialog(QDialog):
         s.setValue("radio_search_limit", self.radio_limit.currentData())
 
     def _alert_station_count(self) -> int:
-        from musicwell import radio as R
         favs = [st for st in self.window.stations.favourites() if st.get("url") and not R.needs_direct(st)]
         if self.alert_which.currentIndex() == 1:
             favs = [st for st in favs if R.station_id(st) in self._alert_ids]
@@ -1163,7 +1210,6 @@ class SettingsDialog(QDialog):
 
     def _pick_alert_stations(self):
         """Choose which favourite stations to watch for song alerts."""
-        from musicwell import radio as R
         d = QDialog(self)
         d.setWindowTitle("Stations for song alerts")
         lay = QVBoxLayout(d)
@@ -1434,6 +1480,36 @@ class SettingsDialog(QDialog):
         return [lst.item(i).data(Qt.UserRole) for i in range(lst.count())
                 if lst.item(i).checkState() == Qt.Checked]
 
+    def _no_cover_style(self) -> str:
+        return self._no_cover_styles[self.no_cover.currentIndex()]
+
+    def _no_cover_changed(self, ask: bool = False):
+        from musicwell import artwork as AW
+        style = self._no_cover_style()
+        has_own = AW.no_cover_file().exists()
+        self.no_cover_pick.setVisible(style == "picture")
+        self.no_cover_pick.setText("Change picture…" if has_own else "Choose picture…")
+        if style == "picture" and not has_own and ask:
+            QTimer.singleShot(0, self._pick_no_cover)
+        from PySide6.QtGui import QImage, QPixmap
+        img = QImage(str(AW.no_cover_file())) if style == "picture" and has_own else None
+        if img is None or img.isNull():
+            img = AW.placeholder(80, "♪" if style == "note" else "Album Name", QColor(self.window.theme.accent), 8)
+        pm = QPixmap.fromImage(img).scaled(40, 40, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        self.no_cover_preview.setPixmap(pm)
+
+    def _pick_no_cover(self):
+        from musicwell import artwork as AW
+        start = QStandardPaths.writableLocation(QStandardPaths.PicturesLocation)
+        path, _ = QFileDialog.getOpenFileName(self, "Picture for songs with no cover", start,
+                                              "Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.gif)")
+        if path and not AW.save_no_cover_picture(path):
+            QMessageBox.warning(self, "Songs with no cover", "That picture couldn't be opened.")
+        if not AW.no_cover_file().exists():
+            self.no_cover.setCurrentIndex(0)
+            return
+        self._no_cover_changed()
+
     def _retry_missing(self):
         from musicwell.paths import cache_dir
         n = 0
@@ -1528,6 +1604,7 @@ class SettingsDialog(QDialog):
         s.setValue("album_sources", json.dumps(self._checked_sources(self.album_src)))
         s.setValue("artist_sources", json.dumps(self._checked_sources(self.artist_src)))
         s.setValue("save_covers", self.save_covers.isChecked())
+        s.setValue("no_cover", self._no_cover_styles[self.no_cover.currentIndex()])
         s.setValue("web_image_engine", self.web_engine.currentData())
         s.setValue("follow_playing", self._follow_keys[self.follow_playing.currentIndex()])
         s.setValue("fade_in", self.fade_in.value())
@@ -1562,6 +1639,9 @@ class SettingsDialog(QDialog):
         s.setValue("similar_station_count", self._station_counts[self.station_count.currentIndex()])
         s.setValue("radio_next", "stations" if self.radio_next.currentIndex() == 0 else "music")
         s.setValue("radio_now_song_first", self.now_order.currentIndex() == 1)
+        s.setValue("radio_title_order_default", self._title_orders[self.title_order.currentIndex()])
+        s.setValue("radio_song_check", self._song_checks[self.song_check.currentIndex()])
+        s.setValue("radio_whatson_check", self._whatson_checks[self.whatson_check.currentIndex()])
         s.setValue("radio_dim_ads", self.dim_ads.isChecked())
         s.setValue("radio_dim_level", self._dim_levels[self.dim_level.currentIndex()])
         s.setValue("radio_dim_longest", self._dim_longest[self.dim_longest.currentIndex()])

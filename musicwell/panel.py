@@ -1362,6 +1362,7 @@ class NowPlayingPanel(QScrollArea):
         return len(self.order)
 
     image_actions = None  # callable(kind) -> [(label, fn), ...], set by the window
+    song_actions = None  # callable(key) -> [(label, fn), ...], for the title and artist
     extra_actions = None  # callable() -> [(label, fn), ...], set by the window
     panels_menu = None  # callable(menu) adding the Panels submenu
 
@@ -1375,6 +1376,9 @@ class NowPlayingPanel(QScrollArea):
                 m.addAction(label, fn)
         if under == "artwork":
             self._cover_style_menu(m.addMenu("Show the cover as"))
+        if self.song_actions and under:
+            for label, fn in self.song_actions(under):
+                m.addAction(label, fn)
         if under in TEXT_ITEMS:
             content = self.blocks[under].content
             if isinstance(content, QLabel):

@@ -631,7 +631,7 @@ class ArtistPage(QWidget):
         path.addRoundedRect(QRectF(0, 0, px, px), 8 * dpr, 8 * dpr)
         p.setClipPath(path)
         acc = QColor(self.theme.accent)
-        from musicwell.artwork import placeholder
+        from musicwell.artwork import cover_placeholder
         albums = self.albums[:4]
         complete = True
         pics = []
@@ -641,7 +641,7 @@ class ArtistPage(QWidget):
             got = self.cover_provider(t, size) if (self.cover_provider and t) else None
             if got is None or got.isNull():
                 complete = False
-                got = placeholder(size, a.get("album") or "?", acc)
+                got = cover_placeholder(size, a.get("album") or "?", acc)
             pics.append(got)
         gap = max(2.0, 3 * dpr)  # small gap, no lines
         h = (px - gap) / 2
@@ -690,8 +690,8 @@ class ArtistPage(QWidget):
                 it.setIcon(QIcon(_rounded(img, c, dpr, 8)))
                 it.setData(LOADED, True)
             elif it.icon().isNull():
-                from musicwell.artwork import placeholder
-                ph = placeholder(int(c * dpr), it.data(ALBUM) or "?", QColor(self.theme.accent))
+                from musicwell.artwork import cover_placeholder
+                ph = cover_placeholder(int(c * dpr), it.data(ALBUM) or "?", QColor(self.theme.accent))
                 it.setIcon(QIcon(_rounded(ph, c, dpr, 8)))
 
     def cover_ready(self, key: str):

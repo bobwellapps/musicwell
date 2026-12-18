@@ -129,6 +129,59 @@ def placeholder(size: int, text: str, accent: QColor, rounded: float = 0.0) -> Q
     return img
 
 
+# what a song with no cover shows (Settings → Covers and artist photos)
+NO_COVER_STYLES = {"initials": "The album's initials", "note": "A music note", "picture": "My own picture"}
+_no_cover = {"style": "initials", "image": None, "sized": {}}
+
+
+def no_cover_file() -> Path:
+    from musicwell.paths import data_dir
+    return data_dir() / "no-cover.png"
+
+
+def set_no_cover(style: str):
+    img = QImage(str(no_cover_file())) if style == "picture" else None
+    if style == "picture" and (img is None or img.isNull()):
+        style, img = "initials", None
+    _no_cover.update(style=style if style in NO_COVER_STYLES else "initials", image=img, sized={})
+
+
+def save_no_cover_picture(path: str) -> bool:
+    img = QImage(path)
+    if img.isNull():
+        return False
+    img = _square(img, min(1024, img.width(), img.height()), top=0.5)
+    no_cover_file().parent.mkdir(parents=True, exist_ok=True)
+    return img.save(str(no_cover_file()), "PNG")
+
+
+def cover_placeholder(size: int, text: str, accent: QColor, rounded: float = 0.0) -> QImage:
+    """What a song or album with no cover shows."""
+    style = _no_cover["style"]
+    if style == "note":
+        return placeholder(size, "♪", accent, rounded)
+    own = _no_cover["image"]
+    if style != "picture" or own is None:
+        return placeholder(size, text, accent, rounded)
+    key = (size, rounded)
+    img = _no_cover["sized"].get(key)
+    if img is None:
+        img = QImage(size, size, QImage.Format_ARGB32_Premultiplied)
+        img.fill(Qt.transparent)
+        p = QPainter(img)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(0, 0, size, size), rounded, rounded)
+        p.setClipPath(path)
+        p.drawImage(QRectF(0, 0, size, size), own)
+        p.end()
+        if len(_no_cover["sized"]) > 12:
+            _no_cover["sized"].clear()
+        _no_cover["sized"][key] = img
+    return img
+
+
 def primary_artist(name: str) -> str:
     """'A feat. B' / 'A; B' -> 'A' (keeps names like AC/DC)."""
     name = re.split(r"\s+(?:feat\.?|ft\.?|featuring)\s+|;", name, flags=re.I)[0]
