@@ -2,12 +2,6 @@
 
 A simple or fully customisable music player for Linux, for those who either want a straightforward player or those who like to fully arrange and customise, with full control over layouts and music management.
 
-Press **F1** (or *About Musicwell* in Settings or the tray menu) for credits and licences, and system details to copy into a bug report — including any
-recent problems (also kept in `~/.cache/musicwell/errors.log`, on Windows
-`%LOCALAPPDATA%\Musicwell\Cache\errors.log`) and, for the selected song, its year,
-original year, decade and date tags. See **When something goes wrong** below for the log. The first release
-was 1.0; each update adds one to the second number.
-
 ## Get it
 
 **Snap Store:**
