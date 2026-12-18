@@ -57,10 +57,11 @@ CREDITS = [
 def licences_dir():
     """The licences folder next to the musicwell package."""
     from pathlib import Path
-    d = Path(__file__).resolve().parent.parent / "licenses"
-    if not d.is_dir() and os.environ.get("SNAP"):
-        d = Path(os.environ["SNAP"]) / "licenses"
-    return d if d.is_dir() else None
+    top = Path(__file__).resolve().parent.parent
+    places = [top / "licenses", top / "packaging" / "licenses"]
+    if os.environ.get("SNAP"):
+        places.append(Path(os.environ["SNAP"]) / "licenses")
+    return next((d for d in places if d.is_dir()), None)
 
 
 def version_text() -> str:

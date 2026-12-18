@@ -1,70 +1,99 @@
+<p align="center"><img src="docs/images/banner.png" alt="Musicwell" width="100%"></p>
+
 # Musicwell
 
-Musicwell is a audio player and organiser, simple or fully customisable, with lyrics, radio,
-Chromecast and Sonos. It plays your own music collection on Linux (MP3, FLAC, Ogg, Opus, M4A/AAC,
-WAV and more), with album art, artist photos, synced lyrics and a visualizer.
+**A music player and organiser for Linux**, as simple or as fully customisable as you like:
+use it as a straightforward player, or arrange every item exactly where you want it. With
+lyrics, internet radio, Chromecast and Sonos.
 
-Play it straight away: add your music folder and everything is there. Or unlock the window and put
-the items where you want them — the album cover, the lyrics, the playback buttons, the seek bar,
-the up next list — in the side panels, the panel across the top, the play bar or the top bar, at
-any size. Switch between ready-made layouts (song list, albums, artists, vinyl record and more) or
-save your own.
+[![Get it from the Snap Store](https://snapcraft.io/static/images/badges/en/snap-store-black.svg)](https://snapcraft.io/musicwell)
 
-**Your music library**
-- Song list with a column browser by artist, album, genre and year, like a classic jukebox
-- Artist pages and all your albums as covers
-- Ratings, likes, play counts and listening stats
-- Smart search (for example artist=bowie year>1990) and custom columns from any tag
-- Playlists, a play queue, shuffle and repeat
+<p align="center">
+<img width="32%" alt="The Default layout" src="docs/images/screenshot-default.png" />
+<img width="32%" alt="The Albums layout" src="docs/images/screenshot-albums.png" />
+<img width="32%" alt="Arranging the window" src="docs/images/screenshot-arrange.png" />
+</p>
 
-**Sound**
-- 10- or 15-band equalizer with presets, gapless playback, crossfades
-- Volume levelling with ReplayGain
-- Media keys, the tray icon and your desktop's media controls (MPRIS)
+## Install
 
-**More than your own music**
-- Internet radio with thousands of stations and what's playing now
-- Lyrics, artist biographies, album covers and artist photos looked up for you
-- Discover music like the song playing, and free music to stream
-- Cast to Chromecast and play on Sonos speakers
-## Get it
+**Snap Store** (recommended: updates itself)
 
-**Snap Store:**
-
-```bash
+```
 sudo snap install musicwell
 ```
 
-or search for Musicwell in your software centre. For music on other drives (under `/media` or `/mnt`), allow
-it once with `sudo snap connect musicwell:removable-media`. The snap keeps its own settings and library
-(in `~/snap/musicwell`), separate from the AppImage's.
+For music on other drives (under `/media` or `/mnt`), allow access once:
 
-**AppImage** (no install): download `Musicwell-x86_64.AppImage` from the
-[releases page](https://github.com/bobwellapps/musicwell/releases), then:
+```
+sudo snap connect musicwell:removable-media
+```
 
-```bash
+**AppImage**: download `Musicwell-x86_64.AppImage` from the
+[Releases](https://github.com/bobwellapps/musicwell/releases) page, then:
+
+```
 chmod +x Musicwell-x86_64.AppImage
 ./Musicwell-x86_64.AppImage
 ```
 
+It needs a 64-bit distro from about 2021 or newer (glibc 2.34+). If it won't start, install
+FUSE (`sudo apt install libfuse2`). To add it to your menu, use Gear Lever or AppImageLauncher.
+
 **From source** (Python 3.10+):
 
-```bash
-pip install --user .          # installs Musicwell and what it needs (PySide6, mutagen, numpy, ...)
-musicwell                     # or: python3 -m musicwell
-musicwell ~/Music             # adds a folder on first launch
 ```
+pip install --user .
+musicwell
+```
+
+## Features
+
+**Your library**
+- A column browser (genre, artist, album and more), artist pages, every album as covers, and a
+  sortable song list with the columns you choose.
+- Ratings, play counts, playlists, a queue, and a powerful search (`artist=queen year>1990`).
+- Albums on more than one CD are kept together as one album.
+- Stats: your top artists, albums and songs, listening over time, and radio listening too.
+
+**Arrange it your way**
+- Ready-made layouts (Default, Albums, Artists, Vinyl, Minimal and more), or build your own.
+- Unlock the window and drag any item, such as the cover, lyrics, buttons, seek bar or lists,
+  into the side panels, the panel across the top, the play bar or the top bar, at any size.
+  Undo with Ctrl+Z.
+- Each layout and tab can remember its own panels and window size.
+- 23 colour themes, colours taken from the album cover, and the cover as a soft background.
+
+**Lyrics and more**
+- Lyrics that scroll and highlight the line being sung (when synced lyrics are available);
+  click a line to jump there.
+- Album covers, artist photos and artist information looked up for you.
+
+**Radio and Discover**
+- Tens of thousands of internet radio stations, with favourites and what each one is playing now.
+- Like a song you hear on the radio, get told when a station plays a song you have, and swap
+  artist and title for stations that send them the wrong way round.
+- Discover music like the song that's playing, and free music to stream.
+
+**Sound**
+- Gapless playback, fades and crossfades, and volume levelling (ReplayGain).
+- A 10 or 15 band equalizer with presets.
+- Cast to Chromecast and play on Sonos speakers.
+- Media keys, desktop media controls, a tray icon and notifications.
+
+## Reporting problems
+
+Please open an [issue](https://github.com/bobwellapps/musicwell/issues). Say what you did,
+what happened, and whether you use the snap or the AppImage. **About (F1) → System → Copy**
+gives the details that help, and **Open log** shows Musicwell's log to attach.
 
 ## Licence
 
-Musicwell is free software: you can redistribute it and/or modify it under the terms of the **GNU General
-Public License, version 3 or (at your option) any later version** (`GPL-3.0-or-later`), as published by the Free
-Software Foundation. It comes with **no warranty**. The full text is in [`LICENSE`](LICENSE).
+Copyright (C) 2026 bobwellapps
 
-The **Musicwell name and icon** are not covered by that licence: they may not be used for other projects,
-including modified versions (forks). If you publish your own version, give it a different name and icon.
+Musicwell is free software, released under the GNU General Public License, version 3 or
+(at your option) any later version (GPL-3.0-or-later). See [LICENSE](LICENSE) for the full text.
+The parts it's built on, each under its own licence, are listed in
+[packaging/licenses](packaging/licenses/THIRD-PARTY-NOTICES.md).
 
-Musicwell is built on free software — Python, Qt and PySide6, FFmpeg, Mutagen, NumPy, PyChromecast, SoCo and
-others — each under its own licence. **About (F1) → Credits** lists them; **Licences…** there opens
-[`licenses/THIRD-PARTY-NOTICES.md`](licenses/THIRD-PARTY-NOTICES.md), with every component, its licence and
-where to get the source, and the full licence texts beside it (in the AppImage: `opt/musicwell/licenses`).
+The **Musicwell name and icon** are not covered by the licence and may not be used for other
+projects, including modified versions (forks). See [TRADEMARKS.md](TRADEMARKS.md).

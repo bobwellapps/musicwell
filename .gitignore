@@ -1,15 +1,30 @@
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
 build/
 dist/
-*.egg-info/
+.venv/
+
+# snap build output
 *.snap
-*.AppImage
-*.AppImage.part*
 parts/
 stage/
 prime/
+.craft/
+
+# AppImage build output
+*.AppImage
+*.AppImage.part*
+
+# editors and desktop
+.idea/
+.vscode/
+*.swp
+.directory
+
+# snap packaging, release notes and the upload script: kept on this computer, not uploaded to GitHub
 snap/
 snap-tools/
-publish-to-github.sh
 RELEASE-NOTES-*.md
+publish-to-github.sh
