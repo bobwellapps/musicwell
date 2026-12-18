@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 import os
+import re
 import sys
 import platform
 
@@ -13,15 +14,37 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel, Q
 
 from musicwell import APP_NAME, __version__
 
-# (version, date, headline, details), newest first. Empty until numbered releases start.
+# (version, date, headline, notes), newest first. The notes are the release notes as on GitHub,
+# without the "Get it" part: **Heading** lines, "- " points, **bold** and `code`.
 RELEASES: list = [
-    ("1.1", "2026-12-18", "Radio and layout improvements",
-     "Choose how often radio song titles refresh, swap a station's artist and song title with ⇄, search for "
-     "radio stations by typing in Discover, pick what songs with no cover show, and each layout and tab now "
-     "remembers its window and panel sizes (Layouts → Window size: keep one size for everything, or use the current size for chosen layouts and tabs)."),
-    ("1.0", "2026-11-25", "First release",
-     "A music player for Linux that can be as simple or as arranged as you like: items can go in the side "
-     "panels, the panel across the top, the play bar or the top bar."),
+    ("1.1", "2026-12-18", "Radio and layout improvements", """
+Musicwell 1.1: radio and layout improvements.
+
+**Update v1.1: radio and layout improvements**
+
+**New**
+- Radio refresh times, sets how often the playing station's song and the other stations' songs are checked
+- Swap artist and song title for stations that send "Title – Artist"
+- Search radio stations in Discover as well as the radio tab.
+- Songs with no cover: choose the album's initials, a music note or your own picture
+- Window sizes remembered for each layout and each tab
+- Use your current window size for other layouts and tabs
+
+**Fixed**
+- The Free music / Radio stations buttons in Discover no longer stretch across the window
+"""),
+    ("1.0", "2026-11-25", "First release", """
+The first release of Musicwell: a music player for Linux that's as simple or as arranged as you like.
+
+**What it does**
+- Your library with a column browser, artist pages, all albums as covers, ratings, play counts and stats
+- Every item — cover, lyrics, buttons, seek bar, lists — can go in any panel, the play bar or the top bar,
+  at any size, with undo (Ctrl+Z); ready-made layouts, or save your own
+- Lyrics (synced when available), artist information, covers and photos looked up for you
+- Equalizer, gapless playback, fades and volume levelling
+- Internet radio, Discover music like the song playing, free music to stream
+- Cast to Chromecast and play on Sonos speakers
+"""),
 ]
 
 CREDITS = [
@@ -159,12 +182,45 @@ def _os_name() -> str:
     return name()
 
 
+def _inline(text: str) -> str:
+    text = html.escape(text, quote=False)
+    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+    return re.sub(r"`(.+?)`", r"<code>\1</code>", text)
+
+
+def _notes_html(notes: str) -> str:
+    """Release notes (headings, points and paragraphs) as HTML."""
+    blocks = []
+    for line in notes.strip().splitlines():
+        if line.startswith("  ") and blocks:
+            blocks[-1][1] += " " + line.strip()
+        elif line.strip():
+            blocks.append(["point" if line.startswith("- ") else "text", line.removeprefix("- ").strip()])
+    out, in_list = [], False
+    for kind, text in blocks:
+        if kind == "point" and not in_list:
+            out.append("<ul style='margin: 0 0 6px 0'>")
+        elif kind != "point" and in_list:
+            out.append("</ul>")
+        in_list = kind == "point"
+        if kind == "point":
+            out.append(f"<li>{_inline(text)}</li>")
+        elif re.fullmatch(r"\*\*[^*]+\*\*", text):
+            out.append(f"<p style='margin: 6px 0 2px 0'><b>{html.escape(text.strip('*'))}</b></p>")
+        else:
+            out.append(f"<p style='margin: 0 0 4px 0'>{_inline(text)}</p>")
+    if in_list:
+        out.append("</ul>")
+    return "".join(out)
+
+
 def _history_html(muted: str = "gray") -> str:
     out = []
-    for v, d, title, text in RELEASES:
+    for i, (v, d, title, notes) in enumerate(RELEASES):
         cur = " &nbsp;<i>— this version</i>" if v == __version__ else ""
-        out.append(f"<p style='margin: 0 0 10px 0'><b>{v}</b> &nbsp;<span style='color: {muted}'>{d}</span>"
-                   f" &nbsp;<b>{html.escape(title)}</b>{cur}<br>{html.escape(text)}</p>")
+        out.append(f"<p style='margin: {16 if i else 0}px 0 4px 0'><b>{v}</b> &nbsp;"
+                   f"<span style='color: {muted}'>{d}</span> &nbsp;<b>{html.escape(title)}</b>{cur}</p>"
+                   + _notes_html(notes))
     return "".join(out)
 
 
